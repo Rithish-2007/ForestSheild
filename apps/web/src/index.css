@@ -1,0 +1,85 @@
+@import "tailwindcss";
+@import "@fontsource/plus-jakarta-sans/400.css";
+@import "@fontsource/plus-jakarta-sans/500.css";
+@import "@fontsource/plus-jakarta-sans/600.css";
+@import "@fontsource/plus-jakarta-sans/700.css";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
+@import "leaflet/dist/leaflet.css";
+
+:root {
+  --fs-void: #0B1410;
+  --fs-surface: #111F18;
+  --fs-bone: #F3F6F1;
+  --fs-emerald: #10B981;
+}
+
+@layer base {
+  body {
+    font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    background-color: var(--fs-void);
+    color: var(--fs-bone);
+    overflow-x: hidden;
+  }
+
+  code, pre, .font-mono {
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+  }
+}
+
+/* Leaflet dark canopy harmonization */
+.leaflet-container {
+  background: #08100C;
+  font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+}
+
+.leaflet-control-zoom a {
+  background-color: rgba(17, 31, 24, 0.92) !important;
+  color: #F3F6F1 !important;
+  border-color: rgba(243, 246, 241, 0.14) !important;
+}
+
+.leaflet-control-zoom a:hover {
+  background-color: #10B981 !important;
+  color: #0B1410 !important;
+}
+
+.leaflet-control-attribution {
+  background: rgba(11, 20, 16, 0.78) !important;
+  color: rgba(243, 246, 241, 0.55) !important;
+  font-size: 10px !important;
+}
+
+.leaflet-control-attribution a {
+  color: #10B981 !important;
+}
+
+/* Subtle fixed ambient texture without scrolling repaint cost */
+.fs-ambient-backdrop {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(60% 45% at 15% 10%, rgba(16, 185, 129, 0.08) 0%, transparent 70%),
+    radial-gradient(45% 40% at 88% 85%, rgba(16, 185, 129, 0.06) 0%, transparent 72%);
+}
+
+/* Custom sleek scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0B1410;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(243, 246, 241, 0.16);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(16, 185, 129, 0.55);
+}
