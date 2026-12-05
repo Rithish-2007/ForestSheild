@@ -1,0 +1,15 @@
+{
+  "name": "forestshield",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ForestShield — AI-Powered Forest Monitoring & Deforestation Detection Platform",
+  "scripts": {
+    "dev:api": "npm --prefix apps/api run start:dev",
+    "dev:web": "npm --prefix apps/web run dev",
+    "build:api": "npm --prefix apps/api run build",
+    "build:web": "npm --prefix apps/web run build",
+    "test:api": "npm --prefix apps/api test",
+    "test:geospatial": "python -m pytest services/geospatial/tests -v",
+    "build": "npm run build:api && npm run build:web"
+  }
+}
