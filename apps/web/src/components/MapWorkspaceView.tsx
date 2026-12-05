@@ -22,7 +22,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { api } from '../lib/api';
+import { api, resolveAssetUrl } from '../lib/api';
 import type {
   AnalysisJob,
   MLResult,
@@ -235,13 +235,13 @@ export function MapWorkspaceView({
       ];
 
       if (showNdviLayer && activeObs) {
-        L.imageOverlay(activeObs.preview_url, bounds, {
+        L.imageOverlay(resolveAssetUrl(activeObs.preview_url), bounds, {
           opacity: layerOpacity,
         }).addTo(group);
       }
 
       if (showChangeLayer && mlResult) {
-        L.imageOverlay(mlResult.change_overlay_url, bounds, {
+        L.imageOverlay(resolveAssetUrl(mlResult.change_overlay_url), bounds, {
           opacity: Math.min(1, layerOpacity + 0.12),
         }).addTo(group);
       }

@@ -15,6 +15,16 @@ import type {
 
 const TOKEN_KEY = 'forestshield_token';
 
+export const API_BASE_URL = (
+  import.meta.env.VITE_API_URL || ''
+).replace(/\/+$/, '');
+
+export function resolveAssetUrl(assetPath: string): string {
+  if (!assetPath) return assetPath;
+  if (/^https?:\/\//i.test(assetPath)) return assetPath;
+  return `${API_BASE_URL}${assetPath}`;
+}
+
 export function getStoredToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
 }
@@ -35,7 +45,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     ...(init.headers as Record<string, string> | undefined),
   };
 
-  const res = await fetch(`/api${path}`, { ...init, headers });
+  const res = await fetch(`${API_BASE_URL}/api${path}`, { ...init, headers });
   if (!res.ok) {
     let message = `Request failed (${res.status})`;
     try {
@@ -149,7 +159,7 @@ export const api = {
     }),
   downloadReportBlob: async (reportId: string): Promise<Blob> => {
     const token = getStoredToken();
-    const res = await fetch(`/api/reports/${reportId}/download`, {
+    const res = await fetch(`${API_BASE_URL}/api/reports/${reportId}/download`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     if (!res.ok) throw new Error('Failed to download PDF report');

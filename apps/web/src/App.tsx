@@ -9,7 +9,7 @@ import { MapWorkspaceView } from './components/MapWorkspaceView';
 import { NavbarIsland, type NavTab } from './components/NavbarIsland';
 import { OverviewView } from './components/OverviewView';
 import { ReportsView } from './components/ReportsView';
-import { api, getStoredToken, setStoredToken } from './lib/api';
+import { API_BASE_URL, api, getStoredToken, setStoredToken } from './lib/api';
 import type {
   AlertItem,
   AnalysisJob,
@@ -88,7 +88,8 @@ export function App() {
   // WebSocket live updates
   useEffect(() => {
     if (!user) return;
-    const socket = io('/ws', { transports: ['websocket', 'polling'] });
+    const wsUrl = API_BASE_URL ? `${API_BASE_URL}/ws` : '/ws';
+    const socket = io(wsUrl, { transports: ['websocket', 'polling'] });
     socket.on('connect', () => setWsConnected(true));
     socket.on('disconnect', () => setWsConnected(false));
     socket.on('job:update', (update: Partial<AnalysisJob> & { job_id: string }) => {
