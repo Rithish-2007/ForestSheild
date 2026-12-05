@@ -1,0 +1,276 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  ForestShield — Serverless AI-Powered Forest Monitoring & Deforestation Detection Platform.
+  Provisions S3 asset storage with lifecycle rules, DynamoDB tables (PRD Section 10),
+  SNS alert topic, Step Functions workflow, and least-privilege IAM roles.
+
+Parameters:
+  EnvironmentName:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, staging, prod]
+  AlertNotificationEmail:
+    Type: String
+    Default: officer@forestshield.org
+    Description: Email address subscribed to ForestShield deforestation alerts
+
+Resources:
+  # ------------------------------------------------------------------
+  # S3 Object Storage (Satellite Assets, NDVI Rasters, PDF Reports)
+  # ------------------------------------------------------------------
+  ForestShieldAssetsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub forestshield-assets-${EnvironmentName}-${AWS::AccountId}
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: ArchiveOldSourceScenes
+            Status: Enabled
+            Prefix: scenes/
+            Transitions:
+              - TransitionInDays: 90
+                StorageClass: STANDARD_IA
+            ExpirationInDays: 730
+
+  # ------------------------------------------------------------------
+  # DynamoDB Tables (PRD Section 10)
+  # ------------------------------------------------------------------
+  UsersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ForestShield-Users-${EnvironmentName}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: user_id
+          AttributeType: S
+        - AttributeName: email
+          AttributeType: S
+      KeySchema:
+        - AttributeName: user_id
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: EmailIndex
+          KeySchema:
+            - AttributeName: email
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+
+  RegionsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ForestShield-Regions-${EnvironmentName}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: region_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: region_id
+          KeyType: HASH
+
+  SatelliteImagesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ForestShield-SatelliteImages-${EnvironmentName}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: image_id
+          AttributeType: S
+        - AttributeName: region_id
+          AttributeType: S
+        - AttributeName: capture_date
+          AttributeType: S
+      KeySchema:
+        - AttributeName: image_id
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: RegionCaptureIndex
+          KeySchema:
+            - AttributeName: region_id
+              KeyType: HASH
+            - AttributeName: capture_date
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  NDVIResultsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ForestShield-NDVIResults-${EnvironmentName}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: result_id
+          AttributeType: S
+        - AttributeName: region_id
+          AttributeType: S
+        - AttributeName: observation_date
+          AttributeType: S
+      KeySchema:
+        - AttributeName: result_id
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: RegionDateIndex
+          KeySchema:
+            - AttributeName: region_id
+              KeyType: HASH
+            - AttributeName: observation_date
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  MLResultsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ForestShield-MLResults-${EnvironmentName}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: result_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: result_id
+          KeyType: HASH
+
+  JobsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ForestShield-Jobs-${EnvironmentName}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: job_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: job_id
+          KeyType: HASH
+
+  AlertsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ForestShield-Alerts-${EnvironmentName}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: alert_id
+          AttributeType: S
+        - AttributeName: region_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: alert_id
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: RegionAlertsIndex
+          KeySchema:
+            - AttributeName: region_id
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+
+  ReportsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ForestShield-Reports-${EnvironmentName}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: report_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: report_id
+          KeyType: HASH
+
+  ModelRegistryTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ForestShield-ModelRegistry-${EnvironmentName}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: model_version
+          AttributeType: S
+      KeySchema:
+        - AttributeName: model_version
+          KeyType: HASH
+
+  # ------------------------------------------------------------------
+  # SNS Notifications & Least-Privilege Step Functions Role
+  # ------------------------------------------------------------------
+  AlertsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub forestshield-alerts-${EnvironmentName}
+      Subscription:
+        - Endpoint: !Ref AlertNotificationEmail
+          Protocol: email
+
+  StepFunctionsExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: states.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: ForestShieldWorkflowPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - lambda:InvokeFunction
+                Resource: !GetAtt GeospatialProcessorFunction.Arn
+              - Effect: Allow
+                Action:
+                  - sns:Publish
+                Resource: !Ref AlertsTopic
+
+  GeospatialProcessorFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub forestshield-geospatial-worker-${EnvironmentName}
+      Runtime: python3.12
+      Handler: handler.lambda_handler
+      CodeUri: ./lambda/
+      MemorySize: 3008
+      Timeout: 300
+      Environment:
+        Variables:
+          ASSETS_BUCKET: !Ref ForestShieldAssetsBucket
+          ALERTS_TOPIC_ARN: !Ref AlertsTopic
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Ref ForestShieldAssetsBucket
+        - DynamoDBCrudPolicy:
+            TableName: !Ref JobsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref NDVIResultsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref MLResultsTable
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt AlertsTopic.TopicName
+
+  AnalysisStateMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Name: !Sub forestshield-analysis-workflow-${EnvironmentName}
+      DefinitionUri: ./step-functions/analysis-workflow.asl.json
+      DefinitionSubstitutions:
+        GeospatialWorkerArn: !GetAtt GeospatialProcessorFunction.Arn
+        AlertsTopicArn: !Ref AlertsTopic
+      Role: !GetAtt StepFunctionsExecutionRole.Arn
+
+Outputs:
+  AssetsBucketName:
+    Value: !Ref ForestShieldAssetsBucket
+  AlertsTopicArn:
+    Value: !Ref AlertsTopic
+  StateMachineArn:
+    Value: !Ref AnalysisStateMachine

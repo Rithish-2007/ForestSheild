@@ -1,0 +1,107 @@
+{
+  "Comment": "ForestShield Multi-Stage Satellite Analysis & Deforestation Detection Workflow",
+  "StartAt": "DiscoverSentinelScenes",
+  "States": {
+    "DiscoverSentinelScenes": {
+      "Type": "Task",
+      "Resource": "${GeospatialWorkerArn}",
+      "Parameters": {
+        "stage": "DISCOVER",
+        "job_id.$": "$.job_id",
+        "region.$": "$.region",
+        "start_date.$": "$.start_date",
+        "end_date.$": "$.end_date",
+        "max_cloud_cover.$": "$.max_cloud_cover"
+      },
+      "ResultPath": "$.discovery",
+      "Retry": [
+        {
+          "ErrorEquals": ["States.TaskFailed", "Lambda.ServiceException"],
+          "IntervalSeconds": 5,
+          "MaxAttempts": 3,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "Next": "MarkJobFailed"
+        }
+      ],
+      "Next": "ComputeCloudMaskedNDVI"
+    },
+    "ComputeCloudMaskedNDVI": {
+      "Type": "Task",
+      "Resource": "${GeospatialWorkerArn}",
+      "Parameters": {
+        "stage": "NDVI",
+        "job_id.$": "$.job_id",
+        "region.$": "$.region",
+        "scenes.$": "$.discovery.scenes"
+      },
+      "ResultPath": "$.ndvi",
+      "Retry": [
+        {
+          "ErrorEquals": ["States.TaskFailed"],
+          "IntervalSeconds": 5,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "Next": "MarkJobFailed"
+        }
+      ],
+      "Next": "RunKMeansChangeAnalysis"
+    },
+    "RunKMeansChangeAnalysis": {
+      "Type": "Task",
+      "Resource": "${GeospatialWorkerArn}",
+      "Parameters": {
+        "stage": "KMEANS",
+        "job_id.$": "$.job_id",
+        "region.$": "$.region",
+        "observations.$": "$.ndvi.observations"
+      },
+      "ResultPath": "$.ml",
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "Next": "MarkJobFailed"
+        }
+      ],
+      "Next": "EvaluateAlertThreshold"
+    },
+    "EvaluateAlertThreshold": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ml.change_score",
+          "NumericGreaterThanEquals": 25,
+          "Next": "PublishAlertNotification"
+        }
+      ],
+      "Default": "MarkJobCompleted"
+    },
+    "PublishAlertNotification": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::sns:publish",
+      "Parameters": {
+        "TopicArn": "${AlertsTopicArn}",
+        "Subject": "ForestShield Potential Canopy Loss Alert",
+        "Message.$": "$.ml"
+      },
+      "Next": "MarkJobCompleted"
+    },
+    "MarkJobCompleted": {
+      "Type": "Succeed"
+    },
+    "MarkJobFailed": {
+      "Type": "Fail",
+      "Error": "AnalysisWorkflowError",
+      "Cause": "ForestShield workflow stage failed after retry budget"
+    }
+  }
+}
